@@ -13,6 +13,7 @@
 | 攻击方或防御方没有可用战斗牌 | 是 | 防御方进入选择阶段后另行判断 |
 | 防御方拥有「鼠鼠护盾」 | 是 | 是 |
 | 摩西受到带有「破绽」的怪物挑战 | 是 | 是 |
+| 摩西拥有精密技巧，实际攻击骰点低于最低闪避骰点 | 保留原有准备规则 | 是 |
 | 防御方拥有已激活的「安全气囊」、至少 6 层「充能」，且按当前攻防面板即使最高防御仍会受到致命伤害 | 是 | 是，选择阶段重新判断 |
 | 普通防御的最低真实伤害已达到当前生命值 | 是，即使还有防御牌 | 是 |
 | 玩家已准备，按实际出牌加成与怪物攻击骰点计算，最高防御仍无法避免致命伤害 | 已准备，无需再次操作 | 是，不要求安全气囊或充能 |
@@ -85,11 +86,12 @@
 {
   "decision.enabled": true,
   "decision.autoReadyNoCard": true,
-  "decision.dodgeBuff1071101": true,
-  "decision.dodgeHero125": true,
-  "decision.dodgeLethalWithEnergyRelic": true,
+  "decision.dodgeWithShield": true,
+  "decision.dodgeAgainstCriticalFlaw": true,
+  "decision.dodgeWithAirBag": true,
   "decision.dodgeUnavoidableDamage": true,
   "decision.dodgeLethalAfterReady": true,
+  "decision.dodgeWithPrecision": true,
   "decision.logActions": true
 }
 ```
@@ -98,14 +100,21 @@
 | --- | --- |
 | `decision.enabled` | 启用果断一搏 |
 | `decision.autoReadyNoCard` | 无可用战斗牌时自动准备 |
-| `decision.dodgeBuff1071101` | 拥有鼠鼠护盾时自动准备、闪避 |
-| `decision.dodgeHero125` | 摩西受到带有破绽的怪物挑战时自动准备、闪避 |
-| `decision.dodgeLethalWithEnergyRelic` | 安全气囊已激活且充能至少 6 层，最高防御仍致死时自动准备、闪避 |
+| `decision.dodgeWithShield` | 拥有鼠鼠护盾时自动准备、闪避 |
+| `decision.dodgeAgainstCriticalFlaw` | 摩西受到带有破绽的怪物挑战时自动准备、闪避 |
+| `decision.dodgeWithAirBag` | 安全气囊已激活且充能至少 6 层，最高防御仍致死时自动准备、闪避 |
 | `decision.dodgeUnavoidableDamage` | 最低真实伤害已致死时自动准备、闪避 |
 | `decision.dodgeLethalAfterReady` | 准备后最高防御仍致死时自动闪避（也用于无剩余可用牌时的提前致死判断） |
+| `decision.dodgeWithPrecision` | 摩西拥有精密技巧且实际攻击骰点低于最小闪避骰点时自动闪避 |
 | `decision.logActions` | 记录每次自动操作的原因与伤害依据 |
 
-全部选项默认为 `true`，可独立关闭。为兼容已有配置，历史键名保留不变；其中的数字无需玩家理解或修改。
+全部选项默认为 `true`，可独立关闭。升级时，Mod 会用以下旧键的值初始化缺失的新键（包括 `false`）；新旧键同时存在时以新键为准。旧键保留供回退，确认新键已经写入后可以手动删除旧键及相应旧说明，不影响其他配置。
+
+| 旧键 | 新键 |
+| --- | --- |
+| `decision.dodgeBuff1071101` | `decision.dodgeWithShield` |
+| `decision.dodgeHero125` | `decision.dodgeAgainstCriticalFlaw` |
+| `decision.dodgeLethalWithEnergyRelic` | `decision.dodgeWithAirBag` |
 
 旧版 `AstralPartyPveCombatDecision` 或 `BattleDecision` 的 `config.json` 可在退出游戏后复制到新目录，缺失项会自动补齐。请先备份并将旧 Mod 目录移出 `mods/`，避免重复执行自动操作。
 
