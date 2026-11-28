@@ -25,7 +25,7 @@ namespace DecisiveGambit.Features.Battle {
         private string? _candidateReason;
         private DateTime _candidateSince;
         private const int UseCardsStep = 3, ChooseStep = 5;
-        private const int GuaranteedDodgeBuff = 1071101, SpecialHero = 125, OpponentBuff = 1250201;
+        private const int Shield = 1071101, MosesHeroId = 125, CriticalFlaw = 1250201;
         // FightWindow 私有操作序号是原版按钮的前置条件。只读取，不写入；若版本不匹配则保持手动。
         private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.NonPublic;
         private FieldInfo? CardSn, DodgeSn, NoDodge, EventBridgeField, EventLockField;
@@ -48,11 +48,11 @@ namespace DecisiveGambit.Features.Battle {
             if (_configured || _owner.Config == null) return;
             _owner.Config.SetDefault("decision.enabled", true, ConfigDoc.All("启用果断一搏；在符合规则时自动准备或闪避，减少犹豫与等待"));
             _owner.Config.SetDefault("decision.autoReadyNoCard", true, ConfigDoc.All("无可用战斗牌时自动准备"));
-            _owner.Config.SetDefault("decision.dodgeBuff1071101", true, ConfigDoc.All("防御方有 1071101 时自动准备及闪避"));
-            _owner.Config.SetDefault("decision.dodgeHero125", true, ConfigDoc.All("防御方角色 125 且攻击方有 1250201 时自动准备及闪避"));
-            _owner.Config.SetDefault("decision.dodgeLethalWithEnergyRelic", true, ConfigDoc.All("能量至少 6、激活筹码 50086，按当前面板防御仍必死时自动准备及闪避"));
+            _owner.Config.SetDefault("decision.dodgeBuff1071101", true, ConfigDoc.All("防御方拥有鼠鼠护盾（Shield）时自动准备及闪避"));
+            _owner.Config.SetDefault("decision.dodgeHero125", true, ConfigDoc.All("摩西受到带有破绽（Critical Flaw）的怪物挑战时自动准备及闪避"));
+            _owner.Config.SetDefault("decision.dodgeLethalWithEnergyRelic", true, ConfigDoc.All("充能至少 6 层、已激活安全气囊（Air Bag），按当前面板防御仍致死时自动准备及闪避"));
             _owner.Config.SetDefault("decision.dodgeUnavoidableDamage", true, ConfigDoc.All("最低真实伤害已致死时即使有牌也准备并闪避（含1血无增减伤）"));
-            _owner.Config.SetDefault("decision.dodgeLethalAfterReady", true, ConfigDoc.All("不要求能量或筹码；准备后按实际出牌加成和攻击骰点，若最高防御仍致死则闪避"));
+            _owner.Config.SetDefault("decision.dodgeLethalAfterReady", true, ConfigDoc.All("无需充能或安全气囊；准备后按实际出牌加成和攻击骰点，若最高防御仍致死则闪避"));
             _owner.Config.SetDefault("decision.logActions", true, ConfigDoc.All("每次自动操作记录规则与伤害依据"));
             _owner.Config.SaveIfDirty(); _configured = true;
         }
@@ -156,9 +156,9 @@ namespace DecisiveGambit.Features.Battle {
 
         private string? DodgeReason(BattlePlayerData self, BattlePlayerData attacker, BattleRole attack, BattleRole defense,
             bool choicePhase, bool noUsableCards) {
-            if (Enabled("decision.dodgeBuff1071101") && HasBuff(self, GuaranteedDodgeBuff)) return "防御方拥有 Buff 1071101";
-            if (Enabled("decision.dodgeHero125") && self.player.Hero.HeroId == SpecialHero && HasBuff(attacker, OpponentBuff))
-                return "角色 125，攻击方拥有 Buff 1250201";
+            if (Enabled("decision.dodgeBuff1071101") && HasBuff(self, Shield)) return "防御方拥有鼠鼠护盾（Shield）";
+            if (Enabled("decision.dodgeHero125") && self.player.Hero.HeroId == MosesHeroId && HasBuff(attacker, CriticalFlaw))
+                return "摩西受到带有破绽（Critical Flaw）的怪物挑战";
 
             int hp = self.Property.HP.Value;
             int modifier = DamageModifier(self);
@@ -166,11 +166,11 @@ namespace DecisiveGambit.Features.Battle {
             if (floorEnabled && BattleDamage.LethalAtDamageFloor(hp, modifier))
                 return $"最低真实伤害已致死（不受防御骰点及加防牌影响）；最低伤害={BattleDamage.MinimumDefenseDamage(modifier)}；伤害修正={modifier}；HP={hp}";
 
-            bool energyEnabled = Enabled("decision.dodgeLethalWithEnergyRelic");
+            bool airBagEnabled = Enabled("decision.dodgeLethalWithEnergyRelic");
             bool afterReadyEnabled = Enabled("decision.dodgeLethalAfterReady");
-            bool energyRelic = energyEnabled && EnergyCount(self) >= 6 && self.player.SelectedRelics != null &&
-                self.player.SelectedRelics.TryGetValue(BattleDamage.EnergyRelic, out bool active) && active;
-            if (!energyRelic && !(afterReadyEnabled && (choicePhase || noUsableCards))) return null;
+            bool hasChargedAirBag = airBagEnabled && EnergyCount(self) >= 6 && self.player.SelectedRelics != null &&
+                self.player.SelectedRelics.TryGetValue(BattleDamage.AirBag, out bool active) && active;
+            if (!hasChargedAirBag && !(afterReadyEnabled && (choicePhase || noUsableCards))) return null;
             if (attack.MinAtk < 0 || attack.MaxAtk < attack.MinAtk || defense.MaxDef < 0 || defense.MinDef > defense.MaxDef) return null;
 
             // PVE 怪物在玩家准备后自动掷骰。准备时只取可能的最低点数；选择时使用原版实际点数。
@@ -181,12 +181,12 @@ namespace DecisiveGambit.Features.Battle {
             // 攻击取下界，防御取上界；已知实际牌值时缩小范围，不能再把牌值加一次。
             long attackLower = (attackExact ? attackPanel : attack.MinAtk) + die;
             long defenseUpper = defenseExact ? defensePanel : defense.MaxDef;
-            if (!BattleDamage.ShouldDodgeForDamage(choicePhase, floorEnabled, afterReadyEnabled, energyEnabled,
-                energyRelic, noUsableCards, hp, modifier, true, attackLower, defenseUpper)) return null;
+            if (!BattleDamage.ShouldDodgeForDamage(choicePhase, floorEnabled, afterReadyEnabled, airBagEnabled,
+                hasChargedAirBag, noUsableCards, hp, modifier, true, attackLower, defenseUpper)) return null;
             long bestDefense = defenseUpper + BattleDamage.MaxDefenseDie;
             long damage = BattleDamage.DefendDamage(attackLower, bestDefense, modifier);
             long dodgeFailDamage = BattleDamage.DodgeDamage(attackLower, false, modifier);
-            string reason = energyRelic ? "能量≥6且筹码50086，最高防御仍致死" :
+            string reason = hasChargedAirBag ? "充能≥6且安全气囊已激活，最高防御仍致死" :
                 choicePhase ? "准备后最高防御仍致死" : "无剩余可用防御牌，最高防御仍致死";
             return $"{reason}；攻击面板={(attackExact ? "实际" : "下界")}={attackLower - die}；攻击骰={die}；攻击下限={attackLower}；" +
                 $"防御面板={(defenseExact ? "实际" : "上界")}={defenseUpper}；最大防御={bestDefense}；" +

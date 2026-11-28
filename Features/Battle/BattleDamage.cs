@@ -4,28 +4,28 @@ using System.Collections.Generic;
 namespace DecisiveGambit.Features.Battle {
     /// <summary>只计算用户指定的真实伤害修正，不修改游戏属性或战斗结果。</summary>
     internal static class BattleDamage {
-        internal const int Mark = 10006, Rage = 2000801, Gong = 5007002,
-            AdaptiveCore = 5007502, Whetstone = 5008202, HolySword = 8000001, Culprit = 10671302;
-        internal const int Energy = 10014, EnergyRelic = 50086;
+        internal const int Mark = 10006, Berserk = 2000801, GiantGrandGong = 5007002,
+            AdaptiveCore = 5007502, SharpeningStone = 5008202, HolySword = 8000001, Culprit = 10671302;
+        internal const int Energy = 10014, AirBag = 50086;
         internal const int MinAttackDie = 0, MaxDefenseDie = 6;
 
         // 每个普通 ID 只计算一次，狂暴按独立实例计数。标记可能同时出现在属性和普通 Buff 中。
         internal static int DamageModifier(bool isHero, bool hasPropertyMark, IEnumerable<int> buffIds) {
-            bool mark = hasPropertyMark, gong = false, core = false, whetstone = false, sword = false, culprit = false;
-            int rage = 0;
+            bool mark = hasPropertyMark, giantGrandGong = false, core = false, sharpeningStone = false, sword = false, culprit = false;
+            int berserk = 0;
             foreach (int id in buffIds) {
                 if (id == Mark) mark = true;
                 if (!isHero) continue;
                 switch (id) {
-                    case Rage: rage++; break;
-                    case Gong: gong = true; break;
+                    case Berserk: berserk++; break;
+                    case GiantGrandGong: giantGrandGong = true; break;
                     case AdaptiveCore: core = true; break;
-                    case Whetstone: whetstone = true; break;
+                    case SharpeningStone: sharpeningStone = true; break;
                     case HolySword: sword = true; break;
                     case Culprit: culprit = true; break;
                 }
             }
-            return (mark ? 1 : 0) + rage - (gong ? 1 : 0) - (core ? 1 : 0) - (whetstone ? 1 : 0)
+            return (mark ? 1 : 0) + berserk - (giantGrandGong ? 1 : 0) - (core ? 1 : 0) - (sharpeningStone ? 1 : 0)
                 - (sword ? 2 : 0) + (culprit ? 2 : 0);
         }
 
@@ -57,15 +57,15 @@ namespace DecisiveGambit.Features.Battle {
             return true;
         }
 
-        // 准备前保留可用牌带来的生存机会；旧能量筹码规则仍可独立提前准备。
-        // 选择阶段已经不能再出牌，按本次实际（或保守范围）攻防值判定，无需筹码。
+        // 准备前保留可用牌带来的生存机会；旧安全气囊规则仍可独立提前准备。
+        // 选择阶段已经不能再出牌，按本次实际（或保守范围）攻防值判定，无需安全气囊。
         internal static bool ShouldDodgeForDamage(bool choicePhase, bool unavoidableEnabled, bool afterReadyEnabled,
-            bool energyRelicEnabled, bool hasEnergyRelic, bool noUsableCards,
+            bool airBagEnabled, bool hasAirBag, bool noUsableCards,
             int hp, int modifier, bool panelKnown, long attackLower, long defenseUpper) {
             if (hp <= 0) return false;
             if (unavoidableEnabled && LethalAtDamageFloor(hp, modifier)) return true;
             if (!panelKnown || !LethalEvenWithBestDefense(hp, attackLower, defenseUpper, modifier)) return false;
-            if (energyRelicEnabled && hasEnergyRelic) return true;
+            if (airBagEnabled && hasAirBag) return true;
             return afterReadyEnabled && (choicePhase || noUsableCards);
         }
     }
