@@ -1,4 +1,4 @@
-# 果断一搏（DecisiveGambit）
+# 放手一搏（DecisiveGambit）
 
 **少一点犹豫，多一点决断。**
 
