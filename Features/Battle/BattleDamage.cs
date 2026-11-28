@@ -7,7 +7,19 @@ namespace DecisiveGambit.Features.Battle {
         internal const int Mark = 10006, Berserk = 2000801, GiantGrandGong = 5007002,
             AdaptiveCore = 5007502, SharpeningStone = 5008202, HolySword = 8000001, Culprit = 10671302;
         internal const int Energy = 10014, AirBag = 50086;
+        internal const int Precision = 1251201, MaxPrecisionStacks = 3;
         internal const int MinAttackDie = 0, MaxDefenseDie = 6;
+
+        // 精密技巧由原版同步层数，不能在本地模拟叠层或回合衰减。
+        internal static int PrecisionStacks(int progress) => Math.Max(0, Math.Min(MaxPrecisionStacks, progress));
+        internal static int PrecisionAttackBonus(int progress) => 2 * PrecisionStacks(progress);
+        internal static int PrecisionMinDodgeDie(int progress) => 1 + PrecisionStacks(progress);
+
+        // 原版闪避比较骰点而非攻击总值。最大骰点时原版使用等号；
+        // 精密技巧的最低骰点最高为 4，因此最大骰点不会被判为必定闪避。
+        internal static bool GuaranteedPrecisionDodge(int progress, int attackDie, int diceLimit) =>
+            PrecisionStacks(progress) > 0 && diceLimit >= PrecisionMinDodgeDie(progress) &&
+            attackDie >= 0 && attackDie < diceLimit && PrecisionMinDodgeDie(progress) > attackDie;
 
         // 每个普通 ID 只计算一次，狂暴按独立实例计数。标记可能同时出现在属性和普通 Buff 中。
         internal static int DamageModifier(bool isHero, bool hasPropertyMark, IEnumerable<int> buffIds) {

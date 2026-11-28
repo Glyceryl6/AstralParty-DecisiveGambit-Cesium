@@ -53,6 +53,7 @@ namespace DecisiveGambit.Features.Battle {
             _owner.Config.SetDefault("decision.dodgeLethalWithEnergyRelic", true, ConfigDoc.All("充能至少 6 层、已激活安全气囊（Air Bag），按当前面板防御仍致死时自动准备及闪避"));
             _owner.Config.SetDefault("decision.dodgeUnavoidableDamage", true, ConfigDoc.All("最低真实伤害已致死时即使有牌也准备并闪避（含1血无增减伤）"));
             _owner.Config.SetDefault("decision.dodgeLethalAfterReady", true, ConfigDoc.All("无需充能或安全气囊；准备后按实际出牌加成和攻击骰点，若最高防御仍致死则闪避"));
+            _owner.Config.SetDefault("decision.dodgeWithPrecision", true, ConfigDoc.All("摩西拥有精密技巧，实际攻击骰点低于最小闪避骰点时自动闪避"));
             _owner.Config.SetDefault("decision.logActions", true, ConfigDoc.All("每次自动操作记录规则与伤害依据"));
             _owner.Config.SaveIfDirty(); _configured = true;
         }
@@ -127,7 +128,14 @@ namespace DecisiveGambit.Features.Battle {
             _submitted.Add(sn); ResetCandidate();
             // 原版 EventListener 会遵循 Retain/Release；不强制释放，也不绕过原版的合法性检查。
             button.onClick.Call();
-            if (Enabled("decision.logActions")) SdkLog.Info("DecisiveGambit", $"自动{(step == UseCardsStep ? "准备" : "闪避")}：{reason}；战斗={fight.battleId}；操作={sn}");
+            if (Enabled("decision.logActions")) {
+                int stacks = self.player.Hero.HeroId == MosesHeroId ? ReadPrecisionStacks(self) : 0;
+                // 攻击面板是原版同步结果，只记录精密技巧的理论贡献，不再次叠加。
+                string precision = stacks > 0 && !isDefense
+                    ? $"；精密技巧={stacks}层（攻击+{BattleDamage.PrecisionAttackBonus(stacks)}，不重复加算）；原版攻击面板={attack.MinAtk}~{attack.MaxAtk}"
+                    : "";
+                SdkLog.Info("DecisiveGambit", $"自动{(step == UseCardsStep ? "准备" : "闪避")}：{reason}；战斗={fight.battleId}；操作={sn}{precision}");
+            }
         }
 
         private bool ButtonReady(GButton button) {
@@ -159,6 +167,16 @@ namespace DecisiveGambit.Features.Battle {
             if (Enabled("decision.dodgeBuff1071101") && HasBuff(self, Shield)) return "防御方拥有鼠鼠护盾（Shield）";
             if (Enabled("decision.dodgeHero125") && self.player.Hero.HeroId == MosesHeroId && HasBuff(attacker, CriticalFlaw))
                 return "摩西受到带有破绽（Critical Flaw）的怪物挑战";
+
+            // 只有实际攻击骰点已确定且原版允许闪避时，才启用新的精密技巧规则。
+            // 不因为当前层数较高就提前放弃仍可能有用的防御牌。
+            if (choicePhase && Enabled("decision.dodgeWithPrecision") && self.player.Hero.HeroId == MosesHeroId) {
+                int stacks = ReadPrecisionStacks(self);
+                if (stacks > 0 && TryReadAttackDie(attack, out int attackDie) &&
+                    BattleDamage.GuaranteedPrecisionDodge(stacks, attackDie, StaticGlobalData.GAME_JUDGE_DICE_LIMIT))
+                    return $"精密技巧确保闪避成功；层数={stacks}；攻击加成=+{BattleDamage.PrecisionAttackBonus(stacks)}（原版面板已处理）；" +
+                        $"最小闪避骰点={BattleDamage.PrecisionMinDodgeDie(stacks)}；怪物攻击骰={attackDie}";
+            }
 
             int hp = self.Property.HP.Value;
             int modifier = DamageModifier(self);
@@ -223,6 +241,15 @@ namespace DecisiveGambit.Features.Battle {
             if (buffs == null) return false;
             foreach (var entry in buffs) if (entry.Value != null && entry.Value.BuffId == id) return true;
             return false;
+        }
+        private static int ReadPrecisionStacks(BattlePlayerData self) {
+            int count = 0;
+            var buffs = self.buffContainer?._buffDict;
+            if (buffs == null) return 0;
+            foreach (var entry in buffs)
+                if (entry.Value != null && entry.Value.BuffId == BattleDamage.Precision)
+                    count = Math.Max(count, entry.Value.Progress);
+            return BattleDamage.PrecisionStacks(count);
         }
         private static int EnergyCount(BattlePlayerData self) {
             int count = self.Property.EnergyNum?.property?.Value ?? 0;
