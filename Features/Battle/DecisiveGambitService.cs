@@ -48,9 +48,10 @@ namespace DecisiveGambit.Features.Battle {
             if (_configured || _owner.Config == null) return;
             _owner.Config.SetDefault("decision.enabled", true, ConfigDoc.All("启用果断一搏；在符合规则时自动准备或闪避，减少犹豫与等待"));
             _owner.Config.SetDefault("decision.autoReadyNoCard", true, ConfigDoc.All("无可用战斗牌时自动准备"));
-            _owner.Config.SetDefault("decision.dodgeBuff1071101", true, ConfigDoc.All("防御方拥有鼠鼠护盾（Shield）时自动准备及闪避"));
-            _owner.Config.SetDefault("decision.dodgeHero125", true, ConfigDoc.All("摩西受到带有破绽（Critical Flaw）的怪物挑战时自动准备及闪避"));
-            _owner.Config.SetDefault("decision.dodgeLethalWithEnergyRelic", true, ConfigDoc.All("充能至少 6 层、已激活安全气囊（Air Bag），按当前面板防御仍致死时自动准备及闪避"));
+            // 新键优先；缺失时继承旧键（包括 false）。保留旧项供回退，不再注册旧项。
+            _owner.Config.SetDefault("decision.dodgeWithShield", Enabled("decision.dodgeBuff1071101"), ConfigDoc.All("防御方拥有鼠鼠护盾（Shield）时自动准备及闪避"));
+            _owner.Config.SetDefault("decision.dodgeAgainstCriticalFlaw", Enabled("decision.dodgeHero125"), ConfigDoc.All("摩西受到带有破绽（Critical Flaw）的怪物挑战时自动准备及闪避"));
+            _owner.Config.SetDefault("decision.dodgeWithAirBag", Enabled("decision.dodgeLethalWithEnergyRelic"), ConfigDoc.All("充能至少 6 层、已激活安全气囊（Air Bag），按当前面板防御仍致死时自动准备及闪避"));
             _owner.Config.SetDefault("decision.dodgeUnavoidableDamage", true, ConfigDoc.All("最低真实伤害已致死时即使有牌也准备并闪避（含1血无增减伤）"));
             _owner.Config.SetDefault("decision.dodgeLethalAfterReady", true, ConfigDoc.All("无需充能或安全气囊；准备后按实际出牌加成和攻击骰点，若最高防御仍致死则闪避"));
             _owner.Config.SetDefault("decision.dodgeWithPrecision", true, ConfigDoc.All("摩西拥有精密技巧，实际攻击骰点低于最小闪避骰点时自动闪避"));
@@ -164,8 +165,8 @@ namespace DecisiveGambit.Features.Battle {
 
         private string? DodgeReason(BattlePlayerData self, BattlePlayerData attacker, BattleRole attack, BattleRole defense,
             bool choicePhase, bool noUsableCards) {
-            if (Enabled("decision.dodgeBuff1071101") && HasBuff(self, Shield)) return "防御方拥有鼠鼠护盾（Shield）";
-            if (Enabled("decision.dodgeHero125") && self.player.Hero.HeroId == MosesHeroId && HasBuff(attacker, CriticalFlaw))
+            if (Enabled("decision.dodgeWithShield", Enabled("decision.dodgeBuff1071101")) && HasBuff(self, Shield)) return "防御方拥有鼠鼠护盾（Shield）";
+            if (Enabled("decision.dodgeAgainstCriticalFlaw", Enabled("decision.dodgeHero125")) && self.player.Hero.HeroId == MosesHeroId && HasBuff(attacker, CriticalFlaw))
                 return "摩西受到带有破绽（Critical Flaw）的怪物挑战";
 
             // 只有实际攻击骰点已确定且原版允许闪避时，才启用新的精密技巧规则。
@@ -184,7 +185,7 @@ namespace DecisiveGambit.Features.Battle {
             if (floorEnabled && BattleDamage.LethalAtDamageFloor(hp, modifier))
                 return $"最低真实伤害已致死（不受防御骰点及加防牌影响）；最低伤害={BattleDamage.MinimumDefenseDamage(modifier)}；伤害修正={modifier}；HP={hp}";
 
-            bool airBagEnabled = Enabled("decision.dodgeLethalWithEnergyRelic");
+            bool airBagEnabled = Enabled("decision.dodgeWithAirBag", Enabled("decision.dodgeLethalWithEnergyRelic"));
             bool afterReadyEnabled = Enabled("decision.dodgeLethalAfterReady");
             bool hasChargedAirBag = airBagEnabled && EnergyCount(self) >= 6 && self.player.SelectedRelics != null &&
                 self.player.SelectedRelics.TryGetValue(BattleDamage.AirBag, out bool active) && active;
