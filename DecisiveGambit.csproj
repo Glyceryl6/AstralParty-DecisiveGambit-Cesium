@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>DecisiveGambit</AssemblyName>
     <RootNamespace>DecisiveGambit</RootNamespace>
-    <Version>0.1.3</Version>
+    <Version>0.1.4</Version>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="CesiumLoader.SDK"><HintPath>refs/CesiumLoader.SDK.dll</HintPath><Private>false</Private></Reference>
