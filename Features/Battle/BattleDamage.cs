@@ -8,7 +8,14 @@ namespace DecisiveGambit.Features.Battle {
             AdaptiveCore = 5007502, SharpeningStone = 5008202, HolySword = 8000001, Culprit = 10671302;
         internal const int Energy = 10014, AirBag = 50086;
         internal const int Precision = 1251201, MaxPrecisionStacks = 3;
-        internal const int MinAttackDie = 0, MaxDefenseDie = 6;
+        internal const int MinNormalAttackDie = 1, MaxDefenseDie = 6;
+
+        // 只有带破绽的怪物主动挑战摩西时，攻击骰才固定为 0。
+        internal static bool IsCriticalFlawChallenge(bool defenderIsMoses, bool attackerIsMonster, bool attackerHasCriticalFlaw) =>
+            defenderIsMoses && attackerIsMonster && attackerHasCriticalFlaw;
+        internal static int MinimumAttackDie(bool criticalFlawChallenge) => criticalFlawChallenge ? 0 : MinNormalAttackDie;
+        internal static bool IsValidAttackDie(int die, int diceLimit, bool criticalFlawChallenge) =>
+            diceLimit >= MinNormalAttackDie && (criticalFlawChallenge ? die == 0 : die >= MinNormalAttackDie && die <= diceLimit);
 
         // 精密技巧由原版同步层数，不能在本地模拟叠层或回合衰减。
         internal static int PrecisionStacks(int progress) => Math.Max(0, Math.Min(MaxPrecisionStacks, progress));
@@ -17,9 +24,10 @@ namespace DecisiveGambit.Features.Battle {
 
         // 原版闪避比较骰点而非攻击总值。最大骰点时原版使用等号；
         // 精密技巧的最低骰点最高为 4，因此最大骰点不会被判为必定闪避。
-        internal static bool GuaranteedPrecisionDodge(int progress, int attackDie, int diceLimit) =>
+        internal static bool GuaranteedPrecisionDodge(int progress, int attackDie, int diceLimit, bool criticalFlawChallenge) =>
             PrecisionStacks(progress) > 0 && diceLimit >= PrecisionMinDodgeDie(progress) &&
-            attackDie >= 0 && attackDie < diceLimit && PrecisionMinDodgeDie(progress) > attackDie;
+            IsValidAttackDie(attackDie, diceLimit, criticalFlawChallenge) &&
+            attackDie < diceLimit && PrecisionMinDodgeDie(progress) > attackDie;
 
         // 每个普通 ID 只计算一次，狂暴按独立实例计数。标记可能同时出现在属性和普通 Buff 中。
         internal static int DamageModifier(bool isHero, bool hasPropertyMark, IEnumerable<int> buffIds) {

@@ -166,15 +166,18 @@ namespace DecisiveGambit.Features.Battle {
         private string? DodgeReason(BattlePlayerData self, BattlePlayerData attacker, BattleRole attack, BattleRole defense,
             bool choicePhase, bool noUsableCards) {
             if (Enabled("decision.dodgeWithShield", Enabled("decision.dodgeBuff1071101")) && HasBuff(self, Shield)) return "防御方拥有鼠鼠护盾（Shield）";
-            if (Enabled("decision.dodgeAgainstCriticalFlaw", Enabled("decision.dodgeHero125")) && self.player.Hero.HeroId == MosesHeroId && HasBuff(attacker, CriticalFlaw))
+            // 破绽的零骰点是战斗条件，不受自动闪避配置开关影响。
+            bool criticalFlawChallenge = BattleDamage.IsCriticalFlawChallenge(self.player.Hero.HeroId == MosesHeroId,
+                attacker.characterType == CharacterType.Monster, HasBuff(attacker, CriticalFlaw));
+            if (Enabled("decision.dodgeAgainstCriticalFlaw", Enabled("decision.dodgeHero125")) && criticalFlawChallenge)
                 return "摩西受到带有破绽（Critical Flaw）的怪物挑战";
 
             // 只有实际攻击骰点已确定且原版允许闪避时，才启用新的精密技巧规则。
             // 不因为当前层数较高就提前放弃仍可能有用的防御牌。
             if (choicePhase && Enabled("decision.dodgeWithPrecision") && self.player.Hero.HeroId == MosesHeroId) {
                 int stacks = ReadPrecisionStacks(self);
-                if (stacks > 0 && TryReadAttackDie(attack, out int attackDie) &&
-                    BattleDamage.GuaranteedPrecisionDodge(stacks, attackDie, StaticGlobalData.GAME_JUDGE_DICE_LIMIT))
+                if (stacks > 0 && TryReadAttackDie(attack, criticalFlawChallenge, out int attackDie) &&
+                    BattleDamage.GuaranteedPrecisionDodge(stacks, attackDie, StaticGlobalData.GAME_JUDGE_DICE_LIMIT, criticalFlawChallenge))
                     return $"精密技巧确保闪避成功；层数={stacks}；攻击加成=+{BattleDamage.PrecisionAttackBonus(stacks)}（原版面板已处理）；" +
                         $"最小闪避骰点={BattleDamage.PrecisionMinDodgeDie(stacks)}；怪物攻击骰={attackDie}";
             }
@@ -193,9 +196,10 @@ namespace DecisiveGambit.Features.Battle {
             if (attack.MinAtk < 0 || attack.MaxAtk < attack.MinAtk || defense.MaxDef < 0 || defense.MinDef > defense.MaxDef) return null;
 
             // PVE 怪物在玩家准备后自动掷骰。准备时只取可能的最低点数；选择时使用原版实际点数。
-            int die = BattleDamage.MinAttackDie;
-            if (choicePhase && !TryReadAttackDie(attack, out die)) return null;
-            bool attackExact = TryReadPanel(attack, true, die, out long attackPanel);
+            int die = BattleDamage.MinimumAttackDie(criticalFlawChallenge);
+            if (choicePhase && !TryReadAttackDie(attack, criticalFlawChallenge, out die)) return null;
+            // 准备阶段的下限是预测值，不是已包含于面板的实掷骰点。
+            bool attackExact = TryReadPanel(attack, true, choicePhase ? die : 0, out long attackPanel);
             bool defenseExact = TryReadPanel(defense, false, 0, out long defensePanel);
             // 攻击取下界，防御取上界；已知实际牌值时缩小范围，不能再把牌值加一次。
             long attackLower = (attackExact ? attackPanel : attack.MinAtk) + die;
@@ -227,14 +231,15 @@ namespace DecisiveGambit.Features.Battle {
                 used, count, sum, die, out panel);
         }
 
-        private static bool TryReadAttackDie(BattleRole attack, out int die) {
+        private static bool TryReadAttackDie(BattleRole attack, bool criticalFlawChallenge, out int die) {
             die = 0;
             var director = BattleSceneController.inst?.directorManager;
             if (director == null || director.attackerId != attack.PlayerId) return false;
             var info = director.attacker?._UI?.com_Attack;
             // state 1 是骰点；state 2 已变为结算总值。不要误用总值或上一场骰点。
             if (info == null || info.showPoint.selectedIndex != 1) return false;
-            return int.TryParse(info.com_Point.txt_Point.text, out die) && die >= 0 && die <= 6;
+            return int.TryParse(info.com_Point.txt_Point.text, out die) &&
+                BattleDamage.IsValidAttackDie(die, StaticGlobalData.GAME_JUDGE_DICE_LIMIT, criticalFlawChallenge);
         }
 
         private static bool HasBuff(BattlePlayerData player, int id) {
